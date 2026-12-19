@@ -25,6 +25,7 @@ Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; Group
 
 [Files]
 Source: "..\package\MoranMovie.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\package\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\package\MoranMovie.vst3\*"; DestDir: "{commoncf}\VST3\MoranMovie.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
