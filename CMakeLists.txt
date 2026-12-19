@@ -1,8 +1,8 @@
+
 cmake_minimum_required(VERSION 3.22)
 project(MoranMovie VERSION 0.1.0 LANGUAGES C CXX)
 
-# Link the MSVC runtime statically so the Windows installer does not depend on
-# the end user having a matching Visual C++ runtime installed.
+# Use the dynamic MSVC runtime to match the vcpkg x64-windows triplet.
 if (MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 endif()
@@ -34,12 +34,14 @@ juce_add_plugin(MoranMovie
   VST3_CATEGORIES Fx)
 
 juce_generate_juce_header(MoranMovie)
+
 target_sources(MoranMovie PRIVATE
   Source/PluginProcessor.cpp
   Source/PluginProcessor.h
   Source/PluginEditor.cpp
   Source/PluginEditor.h)
-  # Find and link FFmpeg libraries
+
+# Find and link FFmpeg libraries
 find_package(FFMPEG REQUIRED)
 
 target_include_directories(MoranMovie PRIVATE
@@ -50,10 +52,12 @@ target_link_directories(MoranMovie PRIVATE
 
 target_link_libraries(MoranMovie PRIVATE
   ${FFMPEG_LIBRARIES})
+
 target_compile_definitions(MoranMovie PUBLIC
   JUCE_WEB_BROWSER=0
   JUCE_USE_CURL=0
   JUCE_VST3_CAN_REPLACE_VST2=0)
+
 target_link_libraries(MoranMovie PRIVATE
   juce::juce_audio_utils
   juce::juce_gui_extra
