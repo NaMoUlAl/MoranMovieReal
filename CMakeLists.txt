@@ -39,6 +39,17 @@ target_sources(MoranMovie PRIVATE
   Source/PluginProcessor.h
   Source/PluginEditor.cpp
   Source/PluginEditor.h)
+  # Find and link FFmpeg libraries
+find_package(FFMPEG REQUIRED)
+
+target_include_directories(MoranMovie PRIVATE
+  ${FFMPEG_INCLUDE_DIRS})
+
+target_link_directories(MoranMovie PRIVATE
+  ${FFMPEG_LIBRARY_DIRS})
+
+target_link_libraries(MoranMovie PRIVATE
+  ${FFMPEG_LIBRARIES})
 target_compile_definitions(MoranMovie PUBLIC
   JUCE_WEB_BROWSER=0
   JUCE_USE_CURL=0
