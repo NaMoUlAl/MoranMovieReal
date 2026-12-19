@@ -118,5 +118,6 @@ jobs:
             release/MoranMovie_Setup.exe
             package/MoranMovie.vst3
             package/MoranMovie.exe
+                        package/*.dll
           if-no-files-found: error
           retention-days: 30
