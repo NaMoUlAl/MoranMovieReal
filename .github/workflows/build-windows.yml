@@ -1,4 +1,48 @@
+name: Build MoranMovie for Windows x64
 
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4      
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+
+      - name: Configure x64 Release
+        run: |
+         cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows
+
+      - name: Build VST3 and Standalone
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Verify build outputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vst3 = Get-ChildItem -Path build -Directory -Filter 'MoranMovie.vst3' -Recurse | Select-Object -First 1
+          $exe = Get-ChildItem -Path build -File -Filter 'MoranMovie.exe' -Recurse | Select-Object -First 1
+          if (-not $vst3) { throw 'No se genero el bundle MoranMovie.vst3.' }
+          if (-not $exe) { throw 'No se genero MoranMovie.exe.' }
+          Write-Host "VST3: $($vst3.FullName)"
+          Write-Host "EXE:  $($exe.FullName)"
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+     
       - name: Assemble installer payload
         shell: pwsh
         run: |
@@ -56,3 +100,23 @@
 
           Write-Host "DLL copiadas: $($dlls.Count)"
           Write-Host "Plugin: $($pluginBinary.FullName)"
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $compiler)) { throw 'No se encontro Inno Setup Compiler.' }
+          & $compiler installer\MoranMovie.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Fallo la creacion del instalador Inno Setup.' }
+
+      - name: Upload installer and portable files
+        uses: actions/upload-artifact@v4
+        with:
+          name: MoranMovie-Windows-x64
+          path: |
+            release/MoranMovie_Setup.exe
+            package/MoranMovie.vst3
+            package/MoranMovie.exe
+          if-no-files-found: error
+          retention-days: 30
