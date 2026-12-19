@@ -4,7 +4,7 @@ project(MoranMovie VERSION 0.1.0 LANGUAGES C CXX)
 # Link the MSVC runtime statically so the Windows installer does not depend on
 # the end user having a matching Visual C++ runtime installed.
 if (MSVC)
-  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
