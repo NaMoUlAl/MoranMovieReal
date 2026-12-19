@@ -1,46 +1,3 @@
-name: Build MoranMovie for Windows x64
-
-on:
-  workflow_dispatch:
-  push:
-    tags:
-      - 'v*'
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: windows-2022
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4      
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
-
-      - name: Configure x64 Release
-        run: |
-         cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
-            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
-            -DVCPKG_TARGET_TRIPLET=x64-windows
-
-      - name: Build VST3 and Standalone
-        run: cmake --build build --config Release --parallel 2
-
-      - name: Verify build outputs
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $vst3 = Get-ChildItem -Path build -Directory -Filter 'MoranMovie.vst3' -Recurse | Select-Object -First 1
-          $exe = Get-ChildItem -Path build -File -Filter 'MoranMovie.exe' -Recurse | Select-Object -First 1
-          if (-not $vst3) { throw 'No se genero el bundle MoranMovie.vst3.' }
-          if (-not $exe) { throw 'No se genero MoranMovie.exe.' }
-          Write-Host "VST3: $($vst3.FullName)"
-          Write-Host "EXE:  $($exe.FullName)"
-
-      - name: Install Inno Setup
-        run: choco install innosetup --yes --no-progress
 
       - name: Assemble installer payload
         shell: pwsh
@@ -48,35 +5,54 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $root = (Resolve-Path .).Path
           $payload = Join-Path $root 'package'
+          $build = Join-Path $root 'build'
           $vst3Target = Join-Path $payload 'MoranMovie.vst3'
+
           New-Item -ItemType Directory -Force -Path $payload | Out-Null
-          if (Test-Path $vst3Target) { Remove-Item $vst3Target -Recurse -Force }
+          if (Test-Path $vst3Target) {
+            Remove-Item $vst3Target -Recurse -Force
+          }
           New-Item -ItemType Directory -Force -Path $vst3Target | Out-Null
 
-          $vst3 = Get-ChildItem -Path (Join-Path $root 'build') -Directory -Filter 'MoranMovie.vst3' -Recurse | Select-Object -First 1
+          # Copy VST3 bundle
+          $vst3 = Get-ChildItem -Path $build -Directory -Filter 'MoranMovie.vst3' -Recurse |
+            Select-Object -First 1
           if (-not $vst3) { throw 'No se encontro MoranMovie.vst3.' }
-          Copy-Item -Path (Join-Path $vst3.FullName '*') -Destination $vst3Target -Recurse -Force
 
-          $standalone = Get-ChildItem -Path (Join-Path $root 'build') -File -Filter 'MoranMovie.exe' -Recurse | Select-Object -First 1
+          Copy-Item -Path (Join-Path $vst3.FullName '*') `
+            -Destination $vst3Target -Recurse -Force
+
+          # Copy Standalone executable
+          $standalone = Get-ChildItem -Path $build -File -Filter 'MoranMovie.exe' -Recurse |
+            Select-Object -First 1
           if (-not $standalone) { throw 'No se encontro MoranMovie.exe.' }
-          Copy-Item $standalone.FullName (Join-Path $payload 'MoranMovie.exe') -Force
 
-      - name: Build Windows installer
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $compiler)) { throw 'No se encontro Inno Setup Compiler.' }
-          & $compiler installer\MoranMovie.iss
-          if ($LASTEXITCODE -ne 0) { throw 'Fallo la creacion del instalador Inno Setup.' }
+          Copy-Item $standalone.FullName `
+            (Join-Path $payload 'MoranMovie.exe') -Force
 
-      - name: Upload installer and portable files
-        uses: actions/upload-artifact@v4
-        with:
-          name: MoranMovie-Windows-x64
-          path: |
-            release/MoranMovie_Setup.exe
-            package/MoranMovie.vst3
-            package/MoranMovie.exe
-          if-no-files-found: error
-          retention-days: 30
+          # Locate FFmpeg runtime DLLs installed by vcpkg
+          $dllDirectory = Join-Path $build 'vcpkg_installed\x64-windows\bin'
+          if (-not (Test-Path $dllDirectory)) {
+            throw "No se encontro el directorio de DLL: $dllDirectory"
+          }
+
+          $dlls = Get-ChildItem -Path $dllDirectory -Filter '*.dll' -File
+          if (-not $dlls) {
+            throw 'No se encontraron DLL de vcpkg.'
+          }
+
+          # Copy DLLs beside Standalone executable
+          Copy-Item -Path $dlls.FullName -Destination $payload -Force
+
+          # Copy DLLs beside the VST3 plugin binary
+          $pluginBinary = Get-ChildItem -Path $vst3Target -Recurse -File -Filter '*.vst3' |
+            Select-Object -First 1
+          if (-not $pluginBinary) {
+            throw 'No se encontro el binario VST3 dentro del bundle.'
+          }
+
+          Copy-Item -Path $dlls.FullName `
+            -Destination $pluginBinary.DirectoryName -Force
+
+          Write-Host "DLL copiadas: $($dlls.Count)"
+          Write-Host "Plugin: $($pluginBinary.FullName)"
