@@ -13,15 +13,17 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 45
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v4      
+        uses: actions/checkout@v4
+
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
 
       - name: Configure x64 Release
         run: |
-         cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
             -DVCPKG_APPLOCAL_DEPS=OFF
@@ -33,36 +35,52 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $vst3 = Get-ChildItem -Path build -Directory -Filter 'MoranMovie.vst3' -Recurse | Select-Object -First 1
-          $exe = Get-ChildItem -Path build -File -Filter 'MoranMovie.exe' -Recurse | Select-Object -First 1
-          if (-not $vst3) { throw 'No se genero el bundle MoranMovie.vst3.' }
-          if (-not $exe) { throw 'No se genero MoranMovie.exe.' }
+
+          $vst3 = Get-ChildItem -Path build -Directory -Filter 'MoranMovie.vst3' -Recurse |
+            Select-Object -First 1
+
+          $exe = Get-ChildItem -Path build -File -Filter 'MoranMovie.exe' -Recurse |
+            Select-Object -First 1
+
+          if (-not $vst3) {
+            throw 'No se genero el bundle MoranMovie.vst3.'
+          }
+
+          if (-not $exe) {
+            throw 'No se genero MoranMovie.exe.'
+          }
+
           Write-Host "VST3: $($vst3.FullName)"
           Write-Host "EXE:  $($exe.FullName)"
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
-     
       - name: Assemble installer payload
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+
           $root = (Resolve-Path .).Path
           $payload = Join-Path $root 'package'
           $build = Join-Path $root 'build'
           $vst3Target = Join-Path $payload 'MoranMovie.vst3'
 
           New-Item -ItemType Directory -Force -Path $payload | Out-Null
+
           if (Test-Path $vst3Target) {
             Remove-Item $vst3Target -Recurse -Force
           }
+
           New-Item -ItemType Directory -Force -Path $vst3Target | Out-Null
 
           # Copy VST3 bundle
           $vst3 = Get-ChildItem -Path $build -Directory -Filter 'MoranMovie.vst3' -Recurse |
             Select-Object -First 1
-          if (-not $vst3) { throw 'No se encontro MoranMovie.vst3.' }
+
+          if (-not $vst3) {
+            throw 'No se encontro MoranMovie.vst3.'
+          }
 
           Copy-Item -Path (Join-Path $vst3.FullName '*') `
             -Destination $vst3Target -Recurse -Force
@@ -70,18 +88,23 @@ jobs:
           # Copy Standalone executable
           $standalone = Get-ChildItem -Path $build -File -Filter 'MoranMovie.exe' -Recurse |
             Select-Object -First 1
-          if (-not $standalone) { throw 'No se encontro MoranMovie.exe.' }
+
+          if (-not $standalone) {
+            throw 'No se encontro MoranMovie.exe.'
+          }
 
           Copy-Item $standalone.FullName `
             (Join-Path $payload 'MoranMovie.exe') -Force
 
-          # Locate FFmpeg runtime DLLs installed by vcpkg
+          # Locate FFmpeg runtime DLLs
           $dllDirectory = Join-Path $build 'vcpkg_installed\x64-windows\bin'
+
           if (-not (Test-Path $dllDirectory)) {
             throw "No se encontro el directorio de DLL: $dllDirectory"
           }
 
           $dlls = Get-ChildItem -Path $dllDirectory -Filter '*.dll' -File
+
           if (-not $dlls) {
             throw 'No se encontraron DLL de vcpkg.'
           }
@@ -92,6 +115,7 @@ jobs:
           # Copy DLLs beside the VST3 plugin binary
           $pluginBinary = Get-ChildItem -Path $vst3Target -Recurse -File -Filter '*.vst3' |
             Select-Object -First 1
+
           if (-not $pluginBinary) {
             throw 'No se encontro el binario VST3 dentro del bundle.'
           }
@@ -102,14 +126,61 @@ jobs:
           Write-Host "DLL copiadas: $($dlls.Count)"
           Write-Host "Plugin: $($pluginBinary.FullName)"
 
+      - name: Generate VST3 manifest after copying DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $root = (Resolve-Path .).Path
+          $build = Join-Path $root 'build'
+          $plugin = Join-Path $root 'package\MoranMovie.vst3'
+          $output = Join-Path $plugin 'Contents\Resources\moduleinfo.json'
+
+          # Locate JUCE VST3 helper
+          $helper = Get-ChildItem -Path $build -File -Filter 'juce_vst3_helper.exe' -Recurse |
+            Select-Object -First 1
+
+          if (-not $helper) {
+            throw 'No se encontro juce_vst3_helper.exe.'
+          }
+
+          if (-not (Test-Path $plugin)) {
+            throw "No se encontro el plugin: $plugin"
+          }
+
+          New-Item -ItemType Directory -Force -Path (Split-Path $output) | Out-Null
+
+          Write-Host "Helper: $($helper.FullName)"
+          Write-Host "Plugin: $plugin"
+
+          & $helper.FullName -create -version 0.1.0 -path $plugin -output $output
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'No se pudo generar moduleinfo.json.'
+          }
+
+          if (-not (Test-Path $output)) {
+            throw 'El manifiesto moduleinfo.json no fue generado.'
+          }
+
+          Write-Host 'Manifiesto VST3 generado correctamente.'
+
       - name: Build Windows installer
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $compiler)) { throw 'No se encontro Inno Setup Compiler.' }
+
+          if (-not (Test-Path $compiler)) {
+            throw 'No se encontro Inno Setup Compiler.'
+          }
+
           & $compiler installer\MoranMovie.iss
-          if ($LASTEXITCODE -ne 0) { throw 'Fallo la creacion del instalador Inno Setup.' }
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Fallo la creacion del instalador Inno Setup.'
+          }
 
       - name: Upload installer and portable files
         uses: actions/upload-artifact@v4
@@ -119,6 +190,6 @@ jobs:
             release/MoranMovie_Setup.exe
             package/MoranMovie.vst3
             package/MoranMovie.exe
-                        package/*.dll
+            package/*.dll
           if-no-files-found: error
           retention-days: 30
