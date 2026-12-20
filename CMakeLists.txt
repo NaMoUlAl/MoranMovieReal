@@ -79,3 +79,15 @@ target_link_libraries(MoranMovie PRIVATE
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+# Copy FFmpeg runtime DLLs beside the VST3 binary before generating its manifest.
+add_custom_command(TARGET MoranMovie_VST3 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_BINARY_DIR}/vcpkg_installed/x64-windows/bin"
+        "$<TARGET_FILE_DIR:MoranMovie_VST3>"
+    COMMENT "Copying FFmpeg runtime DLLs beside MoranMovie VST3"
+    VERBATIM
+)
+
+# Generate the VST3 manifest after copying the runtime dependencies.
+juce_enable_vst3_manifest_step(MoranMovie)
