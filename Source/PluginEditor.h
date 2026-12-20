@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include "VideoEngine.h"
 
 class MoranMovieAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                              private juce::Timer
@@ -19,7 +20,7 @@ private:
     void applyScaleChoice();
 
     MoranMovieAudioProcessor& processor;
-    juce::VideoComponent video { true };
+    MoranMovieVideoEngine videoEngine;
     juce::TextButton openButton { "ABRIR VIDEO" }, playButton { "PLAY" }, stopButton { "STOP" }, muteButton { "AUDIO: ON" }, fullScreenButton { "PANTALLA COMPLETA" };
     juce::Slider positionSlider;
     juce::ComboBox scaleMenu;
