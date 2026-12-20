@@ -39,7 +39,9 @@ target_sources(MoranMovie PRIVATE
   Source/PluginProcessor.cpp
   Source/PluginProcessor.h
   Source/PluginEditor.cpp
-  Source/PluginEditor.h)
+  Source/PluginEditor.h
+  Source/VideoEngine.cpp
+  Source/VideoEngine.h)
 
 # Find and link FFmpeg libraries
 find_package(FFMPEG REQUIRED)
