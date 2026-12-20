@@ -22,14 +22,40 @@ jobs:
         uses: lukka/run-vcpkg@v11
 
       - name: Configure x64 Release
+        shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
             -DVCPKG_APPLOCAL_DEPS=OFF
 
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Fallo la configuracion de CMake.'
+          }
+
       - name: Build VST3 and Standalone
-        run: cmake --build build --config Release --parallel 2
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $ffmpegBin = Join-Path (Resolve-Path .).Path 'build\vcpkg_installed\x64-windows\bin'
+
+          if (-not (Test-Path $ffmpegBin)) {
+            throw "No se encontro la carpeta de DLL: $ffmpegBin"
+          }
+
+          # Make FFmpeg DLLs available to Windows while JUCE loads the plugin.
+          $env:PATH = "$ffmpegBin;$env:PATH"
+
+          Write-Host "FFmpeg DLL directory: $ffmpegBin"
+
+          cmake --build build --config Release --parallel 2
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Fallo la compilacion de MoranMovie.'
+          }
 
       - name: Verify build outputs
         shell: pwsh
